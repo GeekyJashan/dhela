@@ -31,6 +31,7 @@ import { Route as AuthenticatedProductsRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedRetailersRouteImport } from './routes/_authenticated/retailers'
 import { Route as AuthenticatedReturnsRouteImport } from './routes/_authenticated/returns'
 import { Route as AuthenticatedStatementRouteImport } from './routes/_authenticated/statement'
+import { Route as AuthenticatedStockRouteImport } from './routes/_authenticated/stock'
 import { Route as AuthenticatedSuppliersRouteImport } from './routes/_authenticated/suppliers'
 import { Route as AuthenticatedUploadRouteImport } from './routes/_authenticated/upload'
 import { Route as BlogIndexRouteImport } from './routes/blog.index'
@@ -152,6 +153,11 @@ const AuthenticatedStatementRoute = AuthenticatedStatementRouteImport.update({
   path: '/statement',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedStockRoute = AuthenticatedStockRouteImport.update({
+  id: '/stock',
+  path: '/stock',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedSuppliersRoute = AuthenticatedSuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
@@ -233,6 +239,7 @@ export interface FileRoutesByFullPath {
   '/retailers': typeof AuthenticatedRetailersRoute
   '/returns': typeof AuthenticatedReturnsRoute
   '/statement': typeof AuthenticatedStatementRoute
+  '/stock': typeof AuthenticatedStockRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
   '/upload': typeof AuthenticatedUploadRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -267,6 +274,7 @@ export interface FileRoutesByTo {
   '/retailers': typeof AuthenticatedRetailersRoute
   '/returns': typeof AuthenticatedReturnsRoute
   '/statement': typeof AuthenticatedStatementRoute
+  '/stock': typeof AuthenticatedStockRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
   '/upload': typeof AuthenticatedUploadRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -303,6 +311,7 @@ export interface FileRoutesById {
   '/_authenticated/retailers': typeof AuthenticatedRetailersRoute
   '/_authenticated/returns': typeof AuthenticatedReturnsRoute
   '/_authenticated/statement': typeof AuthenticatedStatementRoute
+  '/_authenticated/stock': typeof AuthenticatedStockRoute
   '/_authenticated/suppliers': typeof AuthenticatedSuppliersRoute
   '/_authenticated/upload': typeof AuthenticatedUploadRoute
   '/blog/$slug': typeof BlogSlugRoute
@@ -339,6 +348,7 @@ export interface FileRouteTypes {
     | '/retailers'
     | '/returns'
     | '/statement'
+    | '/stock'
     | '/suppliers'
     | '/upload'
     | '/blog/$slug'
@@ -373,6 +383,7 @@ export interface FileRouteTypes {
     | '/retailers'
     | '/returns'
     | '/statement'
+    | '/stock'
     | '/suppliers'
     | '/upload'
     | '/blog/$slug'
@@ -408,6 +419,7 @@ export interface FileRouteTypes {
     | '/_authenticated/retailers'
     | '/_authenticated/returns'
     | '/_authenticated/statement'
+    | '/_authenticated/stock'
     | '/_authenticated/suppliers'
     | '/_authenticated/upload'
     | '/blog/$slug'
@@ -588,6 +600,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStatementRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/stock': {
+      id: '/_authenticated/stock'
+      path: '/stock'
+      fullPath: '/stock'
+      preLoaderRoute: typeof AuthenticatedStockRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/suppliers': {
       id: '/_authenticated/suppliers'
       path: '/suppliers'
@@ -687,6 +706,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedRetailersRoute: typeof AuthenticatedRetailersRoute
   AuthenticatedReturnsRoute: typeof AuthenticatedReturnsRoute
   AuthenticatedStatementRoute: typeof AuthenticatedStatementRoute
+  AuthenticatedStockRoute: typeof AuthenticatedStockRoute
   AuthenticatedSuppliersRoute: typeof AuthenticatedSuppliersRoute
   AuthenticatedUploadRoute: typeof AuthenticatedUploadRoute
   AuthenticatedInvoicesIdRoute: typeof AuthenticatedInvoicesIdRoute
@@ -715,6 +735,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedRetailersRoute: AuthenticatedRetailersRoute,
   AuthenticatedReturnsRoute: AuthenticatedReturnsRoute,
   AuthenticatedStatementRoute: AuthenticatedStatementRoute,
+  AuthenticatedStockRoute: AuthenticatedStockRoute,
   AuthenticatedSuppliersRoute: AuthenticatedSuppliersRoute,
   AuthenticatedUploadRoute: AuthenticatedUploadRoute,
   AuthenticatedInvoicesIdRoute: AuthenticatedInvoicesIdRoute,

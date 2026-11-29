@@ -1,7 +1,7 @@
 import { createFileRoute, Outlet, redirect, Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { useEffect, useState } from "react";
-import { LayoutDashboard, FileUp, Package, Users, LogOut, Files, Receipt, Store, Tag, ClipboardList, IndianRupee, Undo2, ShieldCheck, Globe, CreditCard, Truck, Menu, X, LineChart, FileSpreadsheet, Settings, Target, Megaphone , Upload, Send} from "lucide-react";
+import { LayoutDashboard, FileUp, Package, Boxes, Users, LogOut, Files, Receipt, Store, Tag, ClipboardList, IndianRupee, Undo2, ShieldCheck, Globe, CreditCard, Truck, Menu, X, LineChart, FileSpreadsheet, Settings, Target, Megaphone , Upload, Send} from "lucide-react";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -68,6 +68,10 @@ const NAV_GROUPS: NavGroup[] = [
   ]},
   { label: "Catalog", items: [
     { to: "/products", label: "Products", icon: Package },
+    // The catalogue row carries HSN, GST, MRP, cost and group discounts, which
+    // is the wrong thing to read when the question is only "how many are
+    // left". Stock is that question on a screen of its own.
+    { to: "/stock", label: "Stock", icon: Boxes },
     { to: "/pricing", label: "Pricing", icon: Tag },
   ]},
   { label: "Finance", items: [

@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/dialog";
 import { ExtraInfo } from "@/components/extra-info";
 import { toast } from "sonner";
-import { Plus, Search, Sparkles, Loader2, Pencil } from "lucide-react";
+import { Plus, Search, Sparkles, Loader2, Pencil, Boxes } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { describeError } from "@/lib/offline";
 
@@ -325,13 +325,20 @@ function Products() {
 
   return (
     <div className="p-4 sm:p-8 max-w-7xl mx-auto space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="mr-auto">
           <h1 className="font-display text-4xl">{t("Products")}</h1>
           <p className="text-muted-foreground mt-1">
             {t("Your catalog. Used for AI matching, pricing, and sales.")}
           </p>
         </div>
+        {/* The catalogue is where a product is set up; checking what is left on
+            the shelf is a different job, and this is the door to it. */}
+        <Button variant="outline" asChild>
+          <Link to="/stock">
+            <Boxes className="h-4 w-4 mr-2" /> {t("Stock view")}
+          </Link>
+        </Button>
         <Dialog open={open} onOpenChange={handleDialogOpenChange}>
           <DialogTrigger asChild>
             <Button>

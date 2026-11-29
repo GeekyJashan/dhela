@@ -911,5 +911,21 @@
   "Diwali offer": "दिवाली ऑफर",
   "Save {{pct}}%": "{{pct}}% बचत",
   "about {{amt}} a month, GST included": "लगभग {{amt}} प्रति माह, GST सहित",
-  "Ends {{date}}. Join before then and your first year runs {{months}} months.": "{{date}} तक। उससे पहले लीजिए और आपका पहला साल {{months}} महीने चलेगा।"
+  "Ends {{date}}. Join before then and your first year runs {{months}} months.": "{{date}} तक। उससे पहले लीजिए और आपका पहला साल {{months}} महीने चलेगा।",
+  "What is on hand right now. It moves when you approve a purchase and when you issue a sales bill.": "अभी जो माल हाथ में है। खरीद मंज़ूर करने पर बढ़ता है और बिक्री बिल जारी करने पर घटता है।",
+  "Print count sheet": "गिनती शीट प्रिंट करें",
+  "Edit products": "प्रोडक्ट बदलें",
+  "All products": "सभी प्रोडक्ट",
+  "Running low": "कम बचा है",
+  "Out of stock": "स्टॉक खत्म",
+  "Search a product, SKU or rack code": "प्रोडक्ट, SKU या रैक कोड खोजें",
+  "Low below": "कम का स्तर",
+  "A to Z": "नाम से",
+  "Least stock first": "कम स्टॉक पहले",
+  "Counted": "गिना गया",
+  "Add one on Products": "प्रोडक्ट पेज पर जोड़ें",
+  "Nothing matches “{{q}}”.": "“{{q}}” से कुछ नहीं मिला।",
+  "Nothing is out of stock.": "कुछ भी स्टॉक से बाहर नहीं है।",
+  "Nothing is running low.": "किसी का स्टॉक कम नहीं है।",
+  "Stock view": "स्टॉक देखें"
 }
