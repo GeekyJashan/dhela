@@ -20,6 +20,7 @@ import { Plus, IndianRupee, Send, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { describeError } from "@/lib/offline";
+import { invalidateAfterBill } from "@/lib/bill-cache";
 
 export const Route = createFileRoute("/_authenticated/sales/")({
   head: () => ({ meta: [{ title: "Sales bills - Dhela" }] }),
@@ -47,7 +48,9 @@ function SalesList() {
     try {
       await issue({ data: { id } });
       toast.success(t("Bill issued"));
-      qc.invalidateQueries({ queryKey: ["sales_invoices"] });
+      // Issuing is what deducts stock and fulfils the order, not just a
+      // status change on this list.
+      invalidateAfterBill(qc);
     } catch (e) { toast.error(describeError(e)); }
   };
 

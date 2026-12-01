@@ -912,6 +912,8 @@
   "Save {{pct}}%": "{{pct}}% ਬਚਤ",
   "about {{amt}} a month, GST included": "ਲਗਭਗ {{amt}} ਪ੍ਰਤੀ ਮਹੀਨਾ, GST ਸਮੇਤ",
   "Ends {{date}}. Join before then and your first year runs {{months}} months.": "{{date}} ਤੱਕ। ਉਸ ਤੋਂ ਪਹਿਲਾਂ ਲਵੋ ਅਤੇ ਤੁਹਾਡਾ ਪਹਿਲਾ ਸਾਲ {{months}} ਮਹੀਨੇ ਚੱਲੇਗਾ।",
+  "This bill is already issued": "ਇਹ ਬਿੱਲ ਪਹਿਲਾਂ ਹੀ ਜਾਰੀ ਹੋ ਚੁੱਕਾ ਹੈ",
+  "Saving changes moves stock by the difference. Raise a quantity and those units leave the godown; lower it and they go back. The bill number and the issued status stay as they are. To take goods back from a retailer, use Return items instead, which raises a credit note.": "ਬਦਲਾਅ ਸੰਭਾਲਣ ਨਾਲ ਸਟਾਕ ਸਿਰਫ਼ ਫ਼ਰਕ ਮੁਤਾਬਕ ਬਦਲਦਾ ਹੈ। ਮਾਤਰਾ ਵਧਾਓ ਤਾਂ ਓਨੀਆਂ ਯੂਨਿਟਾਂ ਗੁਦਾਮ ਤੋਂ ਨਿਕਲ ਜਾਂਦੀਆਂ ਹਨ; ਘਟਾਓ ਤਾਂ ਵਾਪਸ ਆ ਜਾਂਦੀਆਂ ਹਨ। ਬਿੱਲ ਨੰਬਰ ਅਤੇ ਜਾਰੀ ਹਾਲਤ ਉਹੀ ਰਹਿੰਦੀ ਹੈ। ਰਿਟੇਲਰ ਤੋਂ ਮਾਲ ਵਾਪਸ ਲੈਣਾ ਹੋਵੇ ਤਾਂ \"ਆਈਟਮ ਵਾਪਸ ਕਰੋ\" ਵਰਤੋ, ਉਸ ਨਾਲ ਕ੍ਰੈਡਿਟ ਨੋਟ ਬਣਦਾ ਹੈ।",
   "What is on hand right now. It moves when you approve a purchase and when you issue a sales bill.": "ਹੁਣੇ ਜੋ ਮਾਲ ਹੱਥ ਵਿੱਚ ਹੈ। ਖਰੀਦ ਮਨਜ਼ੂਰ ਕਰਨ ਤੇ ਵਧਦਾ ਹੈ ਅਤੇ ਵਿਕਰੀ ਬਿੱਲ ਜਾਰੀ ਕਰਨ ਤੇ ਘਟਦਾ ਹੈ।",
   "Print count sheet": "ਗਿਣਤੀ ਸ਼ੀਟ ਪ੍ਰਿੰਟ ਕਰੋ",
   "Edit products": "ਪ੍ਰੋਡਕਟ ਬਦਲੋ",

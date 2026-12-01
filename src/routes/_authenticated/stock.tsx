@@ -46,8 +46,17 @@ function StockPage() {
   // discounts — is too much to read when all you want to know is what is on
   // the shelf. Fetching those columns to not show them would be the same
   // mistake one layer down.
+  /*
+   * Keyed under "products" on purpose. Everything that moves a count already
+   * invalidates ["products"] — approving a purchase, raising a credit note,
+   * editing the product itself — and react-query matches keys by prefix, so a
+   * child key is refreshed by all of them without each caller having to learn
+   * that this screen exists. A standalone ["stock"] key was invalidated by
+   * nobody, which is how a bill could be corrected and this page carry on
+   * showing the old figure.
+   */
   const { data, isLoading } = useQuery({
-    queryKey: ["stock"],
+    queryKey: ["products", "stock"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("products")

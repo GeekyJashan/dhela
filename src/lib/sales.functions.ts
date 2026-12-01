@@ -6,6 +6,139 @@ import { normaliseLayout, cleanExtra, cleanBillFields } from "./bill-columns";
 
 const log = createLogger("sales.functions");
 
+/*
+ * A bill in one of these states is holding stock: the units written on it have
+ * left the godown. Issuing is what moves stock, so a draft holds nothing and a
+ * cancelled bill has already given it back.
+ */
+function holdsStock(status: string | null | undefined): boolean {
+  return status === "issued" || status === "paid";
+}
+
+type ShippedLine = {
+  product_id: string | null;
+  quantity: number | string | null;
+  free_quantity?: number | string | null;
+};
+
+/** Units that physically leave per product on a bill: billed plus free. */
+function unitsByProduct(lines: ShippedLine[]): Map<string, number> {
+  const units = new Map<string, number>();
+  for (const l of lines) {
+    if (!l.product_id) continue;
+    const out = Number(l.quantity ?? 0) + Number(l.free_quantity ?? 0);
+    units.set(l.product_id, (units.get(l.product_id) ?? 0) + out);
+  }
+  return units;
+}
+
+// The middleware hands back a fully generic Supabase client; naming its type
+// in these helpers would pin the file to the generated Database type for no
+// benefit.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Db = any;
+
+/**
+ * Move stock by the difference between what a bill used to ship and what it
+ * ships now.
+ *
+ * Stated as a difference rather than "deduct on issue" because a bill does get
+ * edited after it is issued. Correcting a quantity from 10 to 4 puts 6 back in
+ * the godown, and deleting a line off an issued bill puts all of it back.
+ * Deducting only on the first issue left the stock figure frozen at whatever
+ * the bill said the first time — which is what a customer reported: the
+ * quantity on the bill changed and inventory did not move.
+ *
+ * Rounded to three places, which is what products.current_stock holds; without
+ * it a float remainder accumulates on every edit.
+ */
+async function applyStockDelta(supabase: Db, before: Map<string, number>, after: Map<string, number>) {
+  for (const productId of new Set([...before.keys(), ...after.keys()])) {
+    const shipped = (after.get(productId) ?? 0) - (before.get(productId) ?? 0);
+    if (!shipped) continue;
+    const { data: p } = await supabase.from("products")
+      .select("current_stock").eq("id", productId).single();
+    const next = +(Number(p?.current_stock ?? 0) - shipped).toFixed(3);
+    const { error } = await supabase.from("products")
+      .update({ current_stock: next }).eq("id", productId);
+    if (error) log.error("stock:move_failed", { productId, err: error.message });
+    else log.info("stock:moved", { productId, shipped, current_stock: next });
+  }
+}
+
+/**
+ * Recompute an order's fulfilled quantities from the bills raised against it.
+ *
+ * Derived, not accumulated. Adding to fulfilled_quantity on each issue cannot
+ * survive an edit: a bill issued for 10 and later corrected to 4 would leave
+ * the order still claiming 10 shipped, and nothing recorded which bill
+ * contributed what, so there was nothing to take back off. Summing the bills
+ * that are actually shipping answers it from the documents themselves, and
+ * gives the same answer however many times it runs.
+ */
+async function recomputeOrderFulfilment(supabase: Db, orderId: string) {
+  const { data: bills } = await supabase.from("sales_invoices")
+    .select("id, status").eq("order_id", orderId);
+  const shipping = (bills ?? [])
+    .filter((b: { status: string }) => holdsStock(b.status))
+    .map((b: { id: string }) => b.id);
+
+  // Fulfilment counts billed quantity only: a free scheme unit is not what the
+  // retailer ordered, even though it does leave the godown.
+  const shipped = new Map<string, number>();
+  if (shipping.length) {
+    const { data: billLines } = await supabase.from("sales_invoice_lines")
+      .select("product_id, quantity").in("sales_invoice_id", shipping);
+    for (const l of billLines ?? []) {
+      if (!l.product_id) continue;
+      shipped.set(l.product_id, (shipped.get(l.product_id) ?? 0) + Number(l.quantity ?? 0));
+    }
+  }
+
+  const { data: orderLines } = await supabase.from("order_lines")
+    .select("id, product_id, quantity, fulfilled_quantity")
+    .eq("order_id", orderId).order("created_at");
+  if (!orderLines?.length) return;
+
+  // One product can sit on two order lines; the pool is drawn down line by
+  // line so the second line is not credited with units the first consumed.
+  const applied: number[] = [];
+  for (const ol of orderLines) {
+    const pool = shipped.get(ol.product_id) ?? 0;
+    const take = +Math.min(pool, Number(ol.quantity ?? 0)).toFixed(3);
+    shipped.set(ol.product_id, pool - take);
+    applied.push(take);
+    if (take === Number(ol.fulfilled_quantity ?? 0)) continue;
+    const { error } = await supabase.from("order_lines")
+      .update({ fulfilled_quantity: take }).eq("id", ol.id);
+    if (error) log.error("order:fulfil_failed", { line: ol.id, err: error.message });
+  }
+
+  const allDone = orderLines.every((ol: { quantity: number }, i: number) => applied[i] >= Number(ol.quantity ?? 0));
+  const anyDone = applied.some(q => q > 0);
+  const status = allDone ? "fulfilled" : anyDone ? "partial" : "pending";
+  const { error } = await supabase.from("orders").update({ status }).eq("id", orderId);
+  if (error) log.error("order:status_failed", { orderId, err: error.message });
+  else log.info("order:recomputed", { orderId, status });
+}
+
+/**
+ * Re-settle what a bill is owed against its new total.
+ *
+ * An edit can move the grand total under money that has already come in. A
+ * bill of 10,000 paid in full and corrected down to 8,000 is still paid;
+ * corrected up to 12,000 it is not, and the old flag hides that balance from
+ * receivables and from the ageing report. The receipt itself is untouched —
+ * only the flag that says whether it covers the bill.
+ */
+async function resettlePayment(supabase: Db, invoiceId: string, grandTotal: number, amountPaid: number) {
+  const payment_status = amountPaid <= 0 ? "unpaid" : amountPaid >= grandTotal ? "paid" : "partial";
+  const { error } = await supabase.from("sales_invoices")
+    .update({ payment_status }).eq("id", invoiceId);
+  if (error) log.error("payment:resettle_failed", { invoiceId, err: error.message });
+  else log.info("payment:resettled", { invoiceId, payment_status });
+}
+
 const LineInput = z.object({
   product_id: z.string().uuid().nullable(),
   line_no: z.number().int().optional(),
@@ -92,25 +225,71 @@ export const saveSalesInvoice = createServerFn({ method: "POST" })
 
     let invoiceId = id;
     let invoiceNumber: string | null = null;
-    // Track the prior status so we only deduct stock on the first issue, not
-    // on later edits of an already-issued invoice.
+
+    /*
+     * What this bill looked like before this save, read in full before
+     * anything is written. The lines are replaced wholesale further down, so
+     * once that delete has run there is nothing left to compare the new
+     * quantities against — and the comparison is the whole point: it is what
+     * tells inventory, the order and the receivable what actually changed.
+     */
     let prevStatus: string | null = null;
+    let prevOrderId: string | null = null;
+    let prevAmountPaid = 0;
+    let prevLines: { product_id: string | null; quantity: number; free_quantity: number | null; cost_price: number | null }[] = [];
     if (invoiceId) {
-      const { data: prev } = await supabase.from("sales_invoices")
-        .select("status").eq("id", invoiceId).single();
+      const [{ data: prev }, { data: prevRows }] = await Promise.all([
+        supabase.from("sales_invoices")
+          .select("status, order_id, amount_paid").eq("id", invoiceId).single(),
+        supabase.from("sales_invoice_lines")
+          .select("product_id, quantity, free_quantity, cost_price")
+          .eq("sales_invoice_id", invoiceId),
+      ]);
       prevStatus = prev?.status ?? null;
+      prevOrderId = prev?.order_id ?? null;
+      prevAmountPaid = Number(prev?.amount_paid ?? 0);
+      prevLines = prevRows ?? [];
     }
 
-    // Deduct stock and lock cost only when an invoice is first issued (create,
-    // or a draft becoming issued) — never on edits of an already-issued invoice.
-    const firstIssue = data.status === "issued" && prevStatus !== "issued" && prevStatus !== "paid";
+    /*
+     * An edit never un-issues a bill. The edit screen offers "Save changes" on
+     * a bill that has already gone out, but a stale tab can still post
+     * status:"draft" — and honouring that would put the stock back while the
+     * goods are on the van and quietly drop the bill out of GSTR-1.
+     */
+    const prevFixed = holdsStock(prevStatus) || prevStatus === "cancelled";
+    const status = prevFixed ? (prevStatus as "issued" | "paid" | "cancelled") : data.status;
+    const wasShipping = holdsStock(prevStatus);
+    const nowShipping = holdsStock(status);
 
-    // At issue, COGS/profit become authoritative: cost = the product's current
-    // weighted-average cost, applied to every unit shipped (billed + free), so
-    // reported profit reconciles with inventory. Drafts keep the client estimate.
+    /*
+     * Keep the order link on an edit. Nothing in the edit screen unlinks a
+     * bill from its order, so an order_id the client left out means "not sent"
+     * rather than "detach" — and detaching would leave the order showing those
+     * units as never shipped.
+     */
+    const orderIdOut = data.order_id ?? prevOrderId;
+
+    /*
+     * Cost and profit are authoritative once a bill ships: cost is the
+     * product's weighted-average cost applied to every unit that leaves
+     * (billed + free), so reported profit reconciles with inventory. Drafts
+     * keep the client's estimate.
+     *
+     * On an edit of a bill that was already shipping, a product that was
+     * already on it keeps the cost locked then. Re-reading avg_cost would
+     * restate the profit on a line nobody touched every time a purchase landed
+     * in between; a product newly added to the bill locks at today's cost.
+     */
     let priced = lines;
-    const headerOut: typeof header = { ...header };
-    if (firstIssue) {
+    const headerOut = { ...header, status, order_id: orderIdOut };
+    if (nowShipping) {
+      const lockedCost = new Map<string, number>();
+      if (wasShipping) {
+        for (const l of prevLines) {
+          if (l.product_id && l.cost_price != null) lockedCost.set(l.product_id, Number(l.cost_price));
+        }
+      }
       const ids = [...new Set(lines.map(l => l.product_id).filter(Boolean))] as string[];
       const costMap = new Map<string, number>();
       if (ids.length) {
@@ -119,7 +298,9 @@ export const saveSalesInvoice = createServerFn({ method: "POST" })
       }
       priced = lines.map(l => {
         if (!l.product_id) return l;
-        const avg = costMap.get(l.product_id) ?? Number(l.cost_price ?? 0);
+        const avg = lockedCost.get(l.product_id)
+          ?? costMap.get(l.product_id)
+          ?? Number(l.cost_price ?? 0);
         const units = l.quantity + (l.free_quantity ?? 0);
         return { ...l, cost_price: avg, profit: +(l.taxable_value - avg * units).toFixed(2) };
       });
@@ -174,50 +355,27 @@ export const saveSalesInvoice = createServerFn({ method: "POST" })
     const { error: linesErr } = await supabase.from("sales_invoice_lines").insert(linePayload);
     if (linesErr) throw new Error(linesErr.message);
 
-    if (firstIssue) {
-      for (const l of lines) {
-        if (!l.product_id) continue;
-        const { data: p } = await supabase.from("products")
-          .select("current_stock").eq("id", l.product_id).single();
-        const newStock = Number(p?.current_stock ?? 0) - (l.quantity + (l.free_quantity ?? 0));
-        await supabase.from("products").update({ current_stock: newStock }).eq("id", l.product_id);
-      }
+    /*
+     * Everything downstream of the document, reconciled against what the bill
+     * used to say rather than applied once at issue. A first issue is the case
+     * where "before" is empty, so one path covers issuing and editing both.
+     */
+    await applyStockDelta(
+      supabase,
+      wasShipping ? unitsByProduct(prevLines) : new Map(),
+      nowShipping ? unitsByProduct(priced) : new Map(),
+    );
+
+    // The order it is against now, and the one it was against before, in case
+    // an edit moved it.
+    for (const ord of new Set([orderIdOut, prevOrderId].filter(Boolean) as string[])) {
+      await recomputeOrderFulfilment(supabase, ord);
     }
 
-    // If issued against an order, record fulfilled quantities and roll up order status.
-    if (firstIssue && data.order_id) {
-      const { data: orderLines, error: olErr } = await supabase.from("order_lines")
-        .select("id, product_id, quantity, fulfilled_quantity")
-        .eq("order_id", data.order_id);
-      if (olErr) {
-        log.error("save:order_lines_fetch_failed", { err: olErr.message });
-      } else if (orderLines?.length) {
-        const invoicedByProduct = new Map<string, number>();
-        for (const l of lines) {
-          if (!l.product_id) continue;
-          invoicedByProduct.set(l.product_id, (invoicedByProduct.get(l.product_id) ?? 0) + l.quantity);
-        }
-        for (const ol of orderLines) {
-          const invoiced = invoicedByProduct.get(ol.product_id) ?? 0;
-          const already = Number(ol.fulfilled_quantity ?? 0);
-          const add = Math.min(invoiced, Number(ol.quantity) - already);
-          if (add <= 0) continue;
-          const { error: fulErr } = await supabase.from("order_lines")
-            .update({ fulfilled_quantity: already + add }).eq("id", ol.id);
-          if (fulErr) log.error("save:fulfill_failed", { line: ol.id, err: fulErr.message });
-          else ol.fulfilled_quantity = already + add;
-        }
-        const allDone = orderLines.every(ol => Number(ol.fulfilled_quantity ?? 0) >= Number(ol.quantity));
-        const anyDone = orderLines.some(ol => Number(ol.fulfilled_quantity ?? 0) > 0);
-        const orderStatus = allDone ? "fulfilled" : anyDone ? "partial" : "pending";
-        const { error: osErr } = await supabase.from("orders")
-          .update({ status: orderStatus }).eq("id", data.order_id);
-        if (osErr) log.error("save:order_status_failed", { err: osErr.message });
-        log.info("save:order_updated", { orderId: data.order_id, orderStatus });
-      }
-    }
+    // On an edit the total can have moved under money already received.
+    if (id) await resettlePayment(supabase, invoiceId!, data.grand_total, prevAmountPaid);
 
-    log.info("save:done", { invoiceId, invoiceNumber });
+    log.info("save:done", { invoiceId, invoiceNumber, status, shipping: nowShipping });
     return { id: invoiceId, invoice_number: invoiceNumber };
   });
 
@@ -296,36 +454,15 @@ export const issueSalesInvoice = createServerFn({ method: "POST" })
         .update({ cost_price: avg, profit }).eq("id", l.id);
     }
 
-    // Fulfil the linked order, if any.
-    if (inv.order_id) {
-      const { data: orderLines } = await supabase.from("order_lines")
-        .select("id, product_id, quantity, fulfilled_quantity").eq("order_id", inv.order_id);
-      if (orderLines?.length) {
-        const invoicedByProduct = new Map<string, number>();
-        for (const l of lines ?? []) {
-          if (!l.product_id) continue;
-          invoicedByProduct.set(l.product_id, (invoicedByProduct.get(l.product_id) ?? 0) + Number(l.quantity));
-        }
-        for (const ol of orderLines) {
-          const invoiced = invoicedByProduct.get(ol.product_id) ?? 0;
-          const already = Number(ol.fulfilled_quantity ?? 0);
-          const add = Math.min(invoiced, Number(ol.quantity) - already);
-          if (add <= 0) continue;
-          await supabase.from("order_lines").update({ fulfilled_quantity: already + add }).eq("id", ol.id);
-          ol.fulfilled_quantity = already + add;
-        }
-        const allDone = orderLines.every(ol => Number(ol.fulfilled_quantity ?? 0) >= Number(ol.quantity));
-        const anyDone = orderLines.some(ol => Number(ol.fulfilled_quantity ?? 0) > 0);
-        await supabase.from("orders")
-          .update({ status: allDone ? "fulfilled" : anyDone ? "partial" : "pending" })
-          .eq("id", inv.order_id);
-      }
-    }
-
     const { error } = await supabase.from("sales_invoices")
       .update({ status: "issued", total_cost: +totalCost.toFixed(2), total_profit: +totalProfit.toFixed(2) })
       .eq("id", data.id);
     if (error) throw new Error(error.message);
+
+    // Fulfil the linked order, after the status is written: the recompute reads
+    // which bills are shipping out of the database, and this one has to count.
+    if (inv.order_id) await recomputeOrderFulfilment(supabase, inv.order_id);
+
     log.info("issue:done", { invoiceId: data.id, totalProfit });
     return { ok: true };
   });
@@ -366,11 +503,31 @@ export const updateSalesBillColumns = createServerFn({ method: "POST" })
     return { ok: true, layout };
   });
 
+/**
+ * Delete a sales bill, and undo what it did.
+ *
+ * A deleted bill ships nothing, so units it took out of the godown go back and
+ * the order it was against stops counting them as shipped. The lines are read
+ * first because they cascade away with the invoice row.
+ */
 export const deleteSalesInvoice = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
-    const { error } = await context.supabase.from("sales_invoices").delete().eq("id", data.id);
+    const { supabase } = context;
+    const [{ data: inv }, { data: lines }] = await Promise.all([
+      supabase.from("sales_invoices").select("status, order_id").eq("id", data.id).single(),
+      supabase.from("sales_invoice_lines")
+        .select("product_id, quantity, free_quantity").eq("sales_invoice_id", data.id),
+    ]);
+
+    const { error } = await supabase.from("sales_invoices").delete().eq("id", data.id);
     if (error) throw new Error(error.message);
+
+    if (holdsStock(inv?.status)) {
+      await applyStockDelta(supabase, unitsByProduct(lines ?? []), new Map());
+      log.info("delete:stock_returned", { invoiceId: data.id });
+    }
+    if (inv?.order_id) await recomputeOrderFulfilment(supabase, inv.order_id);
     return { ok: true };
   });

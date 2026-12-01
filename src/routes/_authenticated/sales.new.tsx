@@ -27,6 +27,7 @@ import {
 } from "@/lib/bill-columns";
 import { useTranslation } from "react-i18next";
 import { describeError } from "@/lib/offline";
+import { invalidateAfterBill } from "@/lib/bill-cache";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/sales/new")({
@@ -84,6 +85,14 @@ function NewSalesInvoice() {
   const [layout, setLayout] = useState<BillLayout>(layoutForNewBill(null));
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [billFields, setBillFields] = useState<{ label: string; value: string }[]>([]);
+  /*
+   * The status of the bill being edited. A bill that has already gone out has
+   * shipped stock, and saving it again adjusts that stock by the difference
+   * rather than re-deducting it — so this screen says "Save changes" instead
+   * of offering to issue a bill that is already issued, or to turn one that a
+   * retailer is holding back into a draft.
+   */
+  const [editStatus, setEditStatus] = useState<string | null>(null);
   const prevRetailerRef = useRef("");
 
   // Edit mode: load the existing invoice + lines once.
@@ -97,6 +106,7 @@ function NewSalesInvoice() {
         supabase.from("sales_invoice_lines").select("*").eq("sales_invoice_id", editId).order("line_no"),
       ]);
       if (!invRow) { toast.error(t("Bill not found")); return; }
+      setEditStatus(invRow.status ?? null);
       setRetailerId(invRow.retailer_id);
       prevRetailerRef.current = invRow.retailer_id;
       setInvoiceDate(invRow.invoice_date);
@@ -216,6 +226,9 @@ function NewSalesInvoice() {
     [layout],
   );
   const totals = useMemo(() => computeInvoiceTotals(computed), [computed]);
+
+  // Already out: the retailer has a copy and the stock has moved.
+  const alreadyIssued = editStatus === "issued" || editStatus === "paid";
 
   // Mirrors the server guard in issueSalesInvoice. Tax on the invoice is what
   // makes the state pair matter: a bill of supply with no GST is fine without
@@ -346,6 +359,9 @@ function NewSalesInvoice() {
           }),
       };
       const res = await save({ data: payload });
+      // Stock, the order behind the bill and what the retailer owes have all
+      // just moved on the server. Nothing on screen knows that yet.
+      invalidateAfterBill(qc);
       toast.success(editId ? t("Bill {{n}} updated", { n: res.invoice_number })
         : status === "issued" ? t("Bill {{n}} issued", { n: res.invoice_number })
         : t("Bill {{n}} saved as draft", { n: res.invoice_number }));
@@ -371,18 +387,44 @@ function NewSalesInvoice() {
           <Button variant="outline" onClick={() => setColumnsOpen(true)}>
             <Columns3 className="h-4 w-4 mr-2"/>{t("Columns")}
           </Button>
-          <Button variant="outline" onClick={() => submit("draft")} disabled={saving}><Save className="h-4 w-4 mr-2"/>{t("Save draft")}</Button>
-          <Button onClick={() => submit("issued")} disabled={saving || blockIssue !== null}
-            title={blockIssue ?? undefined}>
-            <Send className="h-4 w-4 mr-2"/>{t("Issue bill")}
-          </Button>
+          {alreadyIssued ? (
+            // One button, because neither of the other two is honest about an
+            // issued bill: it cannot be issued again, and it is not going back
+            // to being a draft. What this does is save the correction and move
+            // stock by the difference.
+            <Button onClick={() => submit("issued")} disabled={saving}>
+              <Save className="h-4 w-4 mr-2"/>{t("Save changes")}
+            </Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => submit("draft")} disabled={saving}><Save className="h-4 w-4 mr-2"/>{t("Save draft")}</Button>
+              <Button onClick={() => submit("issued")} disabled={saving || blockIssue !== null}
+                title={blockIssue ?? undefined}>
+                <Send className="h-4 w-4 mr-2"/>{t("Issue bill")}
+              </Button>
+            </>
+          )}
         </div>
       </div>
+
+      {/* Changing an issued bill has consequences a draft does not, so they
+          are said out loud before anything is typed. */}
+      {alreadyIssued && (
+        <div className="mt-4 flex gap-3 rounded-lg border border-amber-400/60 bg-warning/10 p-3 text-sm">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div>
+            <p className="font-medium">{t("This bill is already issued")}</p>
+            <p className="mt-0.5 text-muted-foreground">
+              {t("Saving changes moves stock by the difference. Raise a quantity and those units leave the godown; lower it and they go back. The bill number and the issued status stay as they are. To take goods back from a retailer, use Return items instead, which raises a credit note.")}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Said here rather than only on the server, so nobody keys a whole
           invoice before finding out it cannot be issued. The draft still
           saves. */}
-      {blockIssue && (
+      {!alreadyIssued && blockIssue && (
         <div className="mt-4 flex gap-3 rounded-lg border border-amber-400/60 bg-warning/10 p-3 text-sm">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
           <div>
