@@ -94,4 +94,6 @@ Dhela keeps stock current because purchases come in from a photo of the bill rat
 
 It also flags the other side: lines that keep running out, and retailers who have gone quiet.
 
+Dead stock is one figure out of several worth knowing about the godown. The rest of them, days of cover, stock turns and working capital locked, are in [how much of your money is parked in the godown](/blog/money-parked-in-your-godown).
+
 Free plan, no card. [dhela.in](https://dhela.in)

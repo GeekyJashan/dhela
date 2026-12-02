@@ -133,7 +133,7 @@ function Article() {
         <aside className="mt-16 rounded-2xl border bg-card p-6">
           <p className="font-display text-2xl">Stop typing supplier bills</p>
           <p className="mt-2 text-muted-foreground">
-            Dhela reads them instead — stock and true weighted-average cost update themselves,
+            Dhela reads them instead, so stock and true weighted-average cost update themselves
             and GST working papers come out the other side. Free plan, no card.
           </p>
           <Link to="/auth"

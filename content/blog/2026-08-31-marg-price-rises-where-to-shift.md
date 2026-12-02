@@ -1,6 +1,6 @@
 ---
 title: Marg's renewal keeps going up. Where should you shift?
-description: What Marg actually costs once the AMC is counted, why the renewal climbs every year, and an honest shortlist of where to go instead — including the cases where the answer is to stay exactly where you are.
+description: What Marg actually costs once the AMC is counted, why the renewal climbs every year, and an honest shortlist of where to go instead, including the cases where the answer is to stay exactly where you are.
 published: 2026-08-31
 updated: 2026-10-20
 tags: Marg, software, pricing, distribution
@@ -97,6 +97,8 @@ Two things said up front rather than discovered later:
 
 - **Past invoices do not come across, deliberately.** Importing years of transactions would restate stock that has already moved and double-count GST you have already filed. Your old system stays the record of what it recorded.
 - **An import can be undone.** Wrong export, one button, back where you were — except anything already billed against, which is left alone on purpose.
+
+The part worth planning properly is the opening count, and we wrote it up separately in [how to start on new software in the middle of a year](/blog/opening-stock-when-you-switch-software).
 
 ## The short version
 

@@ -7,8 +7,33 @@
   </url>
   <url>
     <loc>https://dhela.in/blog</loc>
-    <lastmod>2026-10-03</lastmod>
+    <lastmod>2026-12-02</lastmod>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://dhela.in/blog/why-your-stock-figure-is-wrong</loc>
+    <lastmod>2026-12-02</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dhela.in/blog/stock-count-without-shutting-the-godown</loc>
+    <lastmod>2026-12-02</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dhela.in/blog/opening-stock-when-you-switch-software</loc>
+    <lastmod>2026-12-02</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dhela.in/blog/money-parked-in-your-godown</loc>
+    <lastmod>2026-12-02</lastmod>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://dhela.in/blog/inventory-management-without-accounting</loc>
+    <lastmod>2026-12-02</lastmod>
+    <priority>0.7</priority>
   </url>
   <url>
     <loc>https://dhela.in/blog/when-to-issue-a-debit-note</loc>

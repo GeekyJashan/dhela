@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { POSTS } from "@/lib/blog-data";
 import { BlogHeader, BlogFooter } from "@/components/blog-chrome";
 
-const TITLE = "Guides for Indian distributors — GST, e-way bills and stock";
+const TITLE = "Guides for Indian distributors: GST, e-way bills and stock";
 const DESC =
   "Practical guides on GSTR-1, e-way bills, stock and costing, written for FMCG, "
   + "pharma, hardware and general distributors in India.";
@@ -60,7 +60,7 @@ function BlogIndex() {
           Guides for Indian distributors
         </h1>
         <p className="mt-4 text-lg text-muted-foreground">
-          GST, e-way bills, stock and costing — the parts that actually catch people out,
+          GST, e-way bills, stock and costing. The parts that actually catch people out,
           written by the person who builds the software.
         </p>
 
