@@ -3,8 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
-import { getCurrentOrg } from "@/lib/org.functions";
 import { verifyGstin } from "@/lib/gstin.functions";
+import { upsertSupplier, deleteSupplier } from "@/lib/suppliers.functions";
 import { GstHint, GstFilerField, useFlash } from "@/components/gst-fields";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { ExtraInfo } from "@/components/extra-info";
 import { toast } from "sonner";
-import { Plus, FileText, CheckCircle2, XCircle, Loader2, Archive } from "lucide-react";
+import { Plus, FileText, CheckCircle2, XCircle, Loader2, Archive, Pencil, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { describeError } from "@/lib/offline";
 
@@ -36,9 +36,14 @@ type GstInfo = {
 function Suppliers() {
   const { t } = useTranslation();
   const qc = useQueryClient();
-  const getOrg = useServerFn(getCurrentOrg);
   const checkGstin = useServerFn(verifyGstin);
+  const save = useServerFn(upsertSupplier);
+  const remove = useServerFn(deleteSupplier);
   const [open, setOpen] = useState(false);
+  /** Set while the dialog is correcting an existing supplier rather than adding one. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  /** The GSTIN the row already had, so correcting the rest of it is not blocked on fixing that. */
+  const loadedGstinRef = useRef("");
   const [extraFor, setExtraFor] = useState<{ id: string; name: string } | null>(null);
   const [form, setForm] = useState({ name: "", gstin: "", contact: "", address: "", state_code: "", city: "", pincode: "", gst_status: "", gst_filer_rating: "", gst_legal_name: "", gst_constitution: "", gst_taxpayer_type: "", gst_registration_date: "" });
   const [gst, setGst] = useState<GstInfo | null>(null);
@@ -102,40 +107,77 @@ function Suppliers() {
   });
   const balances = new Map(balanceRows?.map(b => [b.party_id, Number(b.balance ?? 0)]));
 
+  const EMPTY = { name: "", gstin: "", contact: "", address: "", state_code: "", city: "", pincode: "", gst_status: "", gst_filer_rating: "", gst_legal_name: "", gst_constitution: "", gst_taxpayer_type: "", gst_registration_date: "" };
+
+  const handleOpenChange = (o: boolean) => {
+    setOpen(o);
+    if (!o) { setEditingId(null); setForm(EMPTY); setGst(null); loadedGstinRef.current = ""; }
+  };
+
+  /**
+   * Load the whole row before editing it.
+   *
+   * The list query names a handful of columns on purpose, so the PIN and the
+   * GST registry fields it leaves out are not on screen to copy into the form
+   * — and saving the form without them would blank them on the record.
+   */
+  const openEdit = async (id: string) => {
+    const { data: row, error } = await supabase.from("suppliers")
+      .select("name, gstin, contact, address, state_code, city, pincode, gst_status, gst_filer_rating, gst_legal_name, gst_constitution, gst_taxpayer_type, gst_registration_date")
+      .eq("id", id).single();
+    if (error || !row) { toast.error(describeError(error)); return; }
+    setEditingId(id);
+    loadedGstinRef.current = (row.gstin ?? "").trim().toUpperCase();
+    setForm({
+      name: row.name ?? "", gstin: row.gstin ?? "", contact: row.contact ?? "", address: row.address ?? "",
+      state_code: row.state_code ?? "", city: row.city ?? "", pincode: row.pincode ?? "",
+      gst_status: row.gst_status ?? "", gst_filer_rating: row.gst_filer_rating ?? "",
+      gst_legal_name: row.gst_legal_name ?? "", gst_constitution: row.gst_constitution ?? "",
+      gst_taxpayer_type: row.gst_taxpayer_type ?? "", gst_registration_date: row.gst_registration_date ?? "",
+    });
+    setOpen(true);
+  };
+
+  const del = async (s: { id: string; name: string }) => {
+    if (!confirm(t("Delete {{name}}? This is only possible while no purchase bill or payment is against them.", { name: s.name }))) return;
+    try {
+      await remove({ data: { id: s.id } });
+      toast.success(t("Supplier deleted"));
+      qc.invalidateQueries({ queryKey: ["suppliers"] });
+      qc.invalidateQueries({ queryKey: ["party_balances"] });
+    } catch (e) { toast.error(describeError(e)); }
+  };
+
+  /*
+   * A new supplier still has to carry a GSTIN that checks out. An existing one
+   * does not, and insisting otherwise is what made a badly imported supplier
+   * permanent: the row was saved with a GSTIN that fails its own checksum, or
+   * none at all, and the only button that could have fixed the name was
+   * disabled until somebody fixed the GSTIN first. So an edit may be saved
+   * while the GSTIN is exactly what it already was, and must validate the
+   * moment it is changed.
+   */
+  const gstinUntouched = !!editingId
+    && form.gstin.trim().toUpperCase() === loadedGstinRef.current;
+  const gstinOk = gst?.valid === true || gstinUntouched;
+
   const submit = async () => {
     if (saving) return;
     setSaving(true);
     try {
-      const { orgId } = await getOrg();
-      // Duplicate guard: by GSTIN when present, else by name (case-insensitive).
-      const gstin = form.gstin.trim();
-      let dupQ = supabase.from("suppliers").select("id").eq("org_id", orgId).limit(1);
-      dupQ = gstin ? dupQ.eq("gstin", gstin) : dupQ.ilike("name", form.name.trim());
-      const { data: dup } = await dupQ;
-      if (dup && dup.length > 0) {
-        toast.error(gstin ? t("A supplier with this GSTIN already exists") : t("A supplier with this name already exists"));
-        return;
-      }
-      const { error } = await supabase.from("suppliers").insert({
-        org_id: orgId,
-        name: form.name, gstin: form.gstin || null, contact: form.contact || null, address: form.address || null,
+      await save({ data: {
+        ...(editingId ? { id: editingId } : {}),
+        name: form.name.trim(),
+        gstin: form.gstin.trim() || null, contact: form.contact || null, address: form.address || null,
         state_code: form.state_code || null, city: form.city || null, pincode: form.pincode || null,
         gst_status: form.gst_status || null, gst_filer_rating: form.gst_filer_rating || null,
         gst_legal_name: form.gst_legal_name || null, gst_constitution: form.gst_constitution || null,
         gst_taxpayer_type: form.gst_taxpayer_type || null, gst_registration_date: form.gst_registration_date || null,
-      });
-      if (error) {
-        if ((error as { code?: string }).code === "23505") {
-          toast.error(gstin ? t("A supplier with this GSTIN already exists") : t("A supplier with this name already exists"));
-          return;
-        }
-        throw error;
-      }
-      toast.success(t("Supplier added"));
-      setOpen(false);
-      setForm({ name: "", gstin: "", contact: "", address: "", state_code: "", city: "", pincode: "", gst_status: "", gst_filer_rating: "", gst_legal_name: "", gst_constitution: "", gst_taxpayer_type: "", gst_registration_date: "" });
-      setGst(null);
+      } });
+      toast.success(editingId ? t("Supplier updated") : t("Supplier added"));
+      handleOpenChange(false);
       qc.invalidateQueries({ queryKey: ["suppliers"] });
+      qc.invalidateQueries({ queryKey: ["party_balances"] });
     } catch (e) { toast.error(describeError(e)); }
     finally { setSaving(false); }
   };
@@ -147,11 +189,11 @@ function Suppliers() {
           <h1 className="font-display text-4xl">{t("Suppliers")}</h1>
           <p className="text-muted-foreground mt-1">{t("Manufacturers and distributors you buy from.")}</p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={handleOpenChange}>
           <DialogTrigger asChild><Button><Plus className="h-4 w-4 mr-2" /> {t("New supplier")}</Button></DialogTrigger>
           <DialogContent onOpenAutoFocus={(e) => { e.preventDefault(); gstinRef.current?.focus(); }}>
-            <DialogHeader><DialogTitle>{t("Add supplier")}</DialogTitle></DialogHeader>
-            <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (form.name && gst?.valid && !gstChecking && !saving) submit(); }}>
+            <DialogHeader><DialogTitle>{editingId ? t("Edit supplier") : t("Add supplier")}</DialogTitle></DialogHeader>
+            <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (form.name && gstinOk && !gstChecking && !saving) submit(); }}>
               <GstHint show={!form.gstin.trim()} />
               <Input className={cn(flash && "field-flash")} placeholder={t("Name")} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} />
               <div>
@@ -194,11 +236,16 @@ function Suppliers() {
                 <Input className={cn(flash && "field-flash")} placeholder={t("State code")} value={form.state_code} onChange={e => setForm({ ...form, state_code: e.target.value })} />
               </div>
               <DialogFooter className="items-center">
-                {!gst?.valid && form.gstin.trim().length > 0 && !gstChecking && (
+                {!gstinOk && form.gstin.trim().length > 0 && !gstChecking && (
                   <span className="mr-auto text-xs text-destructive">{t("Enter a valid GSTIN to save")}</span>
                 )}
-                <Button type="submit" loading={saving} disabled={!form.name || gstChecking || !gst?.valid}
-                  title={!gst?.valid ? t("A valid GSTIN is required") : undefined}>{saving ? t("Saving…") : t("Save")}</Button>
+                {gstinUntouched && !gst?.valid && !gstChecking && (
+                  <span className="mr-auto text-xs text-muted-foreground">
+                    {t("Saving the other details as they are. Correct the GSTIN too if you have it.")}
+                  </span>
+                )}
+                <Button type="submit" loading={saving} disabled={!form.name || gstChecking || !gstinOk}
+                  title={!gstinOk ? t("A valid GSTIN is required") : undefined}>{saving ? t("Saving…") : t("Save")}</Button>
               </DialogFooter>
             </form>
           </DialogContent>
@@ -238,6 +285,12 @@ function Suppliers() {
                     <Link to="/statement" search={{ party: "supplier", id: s.id }}>
                       <Button size="sm" variant="ghost" title={t("Account statement")}><FileText className="h-3.5 w-3.5" /></Button>
                     </Link>
+                    <Button size="sm" variant="ghost" title={t("Edit supplier")} onClick={() => openEdit(s.id)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button size="sm" variant="ghost" title={t("Delete supplier")} onClick={() => del(s)}>
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
                   </TableCell>
                 </TableRow>
               ))}
@@ -247,10 +300,10 @@ function Suppliers() {
         </CardContent>
       </Card>
 
-      {/* Suppliers have no edit screen, so without this the fields carried
-          over from their old software would be stored and never seen — which
-          is worse than dropping them, because the operator believes they still
-          have them. */}
+      {/* The edit dialog has no room for whatever a distributor's old software
+          carried, and these are fields we have no name for, so they are read
+          here. Without it they would be stored and never seen, which is worse
+          than dropping them: the operator believes they still have them. */}
       <Dialog open={!!extraFor} onOpenChange={o => !o && setExtraFor(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>{extraFor?.name}</DialogTitle></DialogHeader>

@@ -3,6 +3,7 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { createLogger } from "./logger";
 import { matchLineToProduct, nameTokens, type MatchableProduct } from "./product-match";
+import { attachSupplier } from "./suppliers.functions";
 import type { Database } from "@/integrations/supabase/types";
 
 const log = createLogger("invoices.functions");
@@ -347,12 +348,31 @@ export const approveInvoice = createServerFn({ method: "POST" })
       await supabase.from("products").update(update).eq("id", l.matched_product_id);
     }
 
+    /*
+     * Attach the bill to the supplier it is from, if one can be identified
+     * beyond doubt. The supplier ledger only counts approved purchases that
+     * carry a supplier_id, so an unlinked bill never reaches the statement or
+     * the Payable column, and the figure a distributor reads there is opening
+     * balance less payments with the purchases missing.
+     *
+     * Match only, never create: a misread supplier name would otherwise become
+     * a new supplier on every approval. The review screen has the button that
+     * creates one, where somebody is looking at the bill.
+     */
+    let link: Awaited<ReturnType<typeof attachSupplier>> = { supplier_id: null, created: false, already: false };
+    try {
+      link = await attachSupplier(supabase, data.invoiceId, false);
+    } catch (e) {
+      // Stock has already moved; a failure to label the bill must not undo it.
+      log.error("approve:link_failed", { invoiceId: data.invoiceId, err: (e as Error).message });
+    }
+
     const { error } = await supabase.from("invoices").update({
       status: "approved", approved_by: userId, approved_at: new Date().toISOString(),
     }).eq("id", data.invoiceId);
     if (error) throw new Error(error.message);
-    log.info("approve:done", { invoiceId: data.invoiceId });
-    return { ok: true };
+    log.info("approve:done", { invoiceId: data.invoiceId, supplierId: link.supplier_id });
+    return { ok: true, supplierLinked: !!link.supplier_id };
   });
 
 export const setLineProduct = createServerFn({ method: "POST" })

@@ -2113,6 +2113,35 @@ test.describe("bringing data in from other software", () => {
     expect(ui).toMatch(/Check each row below before importing/);
   });
 
+  test("a balance written the way the books write it is read, with its direction", async () => {
+    const { parseBalance } = await import("../src/lib/import.functions");
+
+    // Tally and Busy write a closing balance as "12,500.00 Cr". parseAmount
+    // rejects anything with letters in it, so every such row came in as "is
+    // not a number, left blank" and the party arrived owing nothing. The names
+    // were right and the money was gone, which is the most alarming way an
+    // import can look wrong, and is what a customer reported.
+    expect(parseBalance("12,500.00 Cr", "suppliers").value).toBe(12500);
+    expect(parseBalance("12500.00Cr", "suppliers").value, "no space either").toBe(12500);
+    expect(parseBalance("\u20b9 1,23,456 Cr", "suppliers").value, "Indian grouping and a symbol").toBe(123456);
+    expect(parseBalance("Cr 900", "suppliers").value, "some exports put it in front").toBe(900);
+
+    // The suffix carries the direction, and the direction flips by party: a
+    // creditor sits in credit and a debtor in debit, while Dhela stores both as
+    // "what is owed", positive. The other way round is an advance, and it is
+    // kept as a negative rather than thrown away or shown as a due.
+    expect(parseBalance("3,200 Dr", "suppliers").value, "we paid them ahead").toBe(-3200);
+    expect(parseBalance("3,200 Dr", "retailers").value, "a debtor owing us").toBe(3200);
+    expect(parseBalance("12,500 Cr", "retailers").value, "a retailer in credit").toBe(-12500);
+
+    // What it must not do is start reading things that are not numbers.
+    expect(parseBalance("abc", "suppliers").value).toBeNull();
+    expect(parseBalance("", "suppliers").value).toBeNull();
+    // A plain figure is unchanged, including the forms parseAmount already knew.
+    expect(parseBalance("4500", "suppliers").value).toBe(4500);
+    expect(parseBalance("(750)", "suppliers").value).toBe(-750);
+  });
+
   test("extra info is capped so a row cannot grow without limit", async () => {
     const { capExtra } = await import("../src/lib/import.functions");
 

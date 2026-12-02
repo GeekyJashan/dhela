@@ -929,5 +929,22 @@
   "Nothing matches “{{q}}”.": "“{{q}}” ਨਾਲ ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ।",
   "Nothing is out of stock.": "ਕੁਝ ਵੀ ਸਟਾਕ ਤੋਂ ਬਾਹਰ ਨਹੀਂ ਹੈ।",
   "Nothing is running low.": "ਕਿਸੇ ਦਾ ਸਟਾਕ ਘੱਟ ਨਹੀਂ ਹੈ।",
-  "Stock view": "ਸਟਾਕ ਵੇਖੋ"
+  "Stock view": "ਸਟਾਕ ਵੇਖੋ",
+  "Edit supplier": "ਸਪਲਾਇਰ ਬਦਲੋ",
+  "Delete supplier": "ਸਪਲਾਇਰ ਹਟਾਓ",
+  "Supplier updated": "ਸਪਲਾਇਰ ਅੱਪਡੇਟ ਹੋਇਆ",
+  "Supplier deleted": "ਸਪਲਾਇਰ ਹਟਾ ਦਿੱਤਾ",
+  "Delete {{name}}? This is only possible while no purchase bill or payment is against them.": "{{name}} ਨੂੰ ਹਟਾਉਣਾ ਹੈ? ਇਹ ਤਦੇ ਹੋ ਸਕਦਾ ਹੈ ਜਦੋਂ ਉਹਨਾਂ ਦੇ ਨਾਂ ਕੋਈ ਖਰੀਦ ਬਿੱਲ ਜਾਂ ਭੁਗਤਾਨ ਨਾ ਹੋਵੇ।",
+  "Saving the other details as they are. Correct the GSTIN too if you have it.": "ਬਾਕੀ ਵੇਰਵਾ ਜਿਵੇਂ ਹੈ ਉਵੇਂ ਸੰਭਾਲਿਆ ਜਾਵੇਗਾ। GSTIN ਪਤਾ ਹੋਵੇ ਤਾਂ ਉਹ ਵੀ ਠੀਕ ਕਰ ਲਵੋ।",
+  "On your supplier list as {{name}}": "ਤੁਹਾਡੀ ਸਪਲਾਇਰ ਸੂਚੀ ਵਿੱਚ {{name}} ਦੇ ਨਾਂ ਨਾਲ ਹੈ",
+  "a supplier": "ਇੱਕ ਸਪਲਾਇਰ",
+  "Not on your supplier list. Until it is, this bill stays off their account statement and out of what you owe them.": "ਤੁਹਾਡੀ ਸਪਲਾਇਰ ਸੂਚੀ ਵਿੱਚ ਨਹੀਂ ਹੈ। ਜਦ ਤੱਕ ਨਹੀਂ ਜੁੜਦਾ, ਇਹ ਬਿੱਲ ਨਾ ਉਹਨਾਂ ਦੇ ਖਾਤਾ ਵੇਰਵੇ ਵਿੱਚ ਆਵੇਗਾ ਤੇ ਨਾ ਤੁਹਾਡੇ ਬਕਾਏ ਵਿੱਚ।",
+  "Add to suppliers": "ਸਪਲਾਇਰ ਸੂਚੀ ਵਿੱਚ ਜੋੜੋ",
+  "Fill in the supplier name first": "ਪਹਿਲਾਂ ਸਪਲਾਇਰ ਦਾ ਨਾਂ ਭਰੋ",
+  "Supplier added from this bill": "ਇਸ ਬਿੱਲ ਤੋਂ ਸਪਲਾਇਰ ਜੋੜ ਦਿੱਤਾ",
+  "Linked to a supplier you already had": "ਪਹਿਲਾਂ ਤੋਂ ਮੌਜੂਦ ਸਪਲਾਇਰ ਨਾਲ ਜੋੜ ਦਿੱਤਾ",
+  "Copy summary": "ਸਾਰ ਕਾਪੀ ਕਰੋ",
+  "No phone number on file for this party": "ਇਸ ਪਾਰਟੀ ਦਾ ਕੋਈ ਫ਼ੋਨ ਨੰਬਰ ਦਰਜ ਨਹੀਂ ਹੈ",
+  "Statement summary copied. Paste it into WhatsApp.": "ਖਾਤਾ ਸਾਰ ਕਾਪੀ ਹੋ ਗਿਆ। ਇਸਨੂੰ WhatsApp ਵਿੱਚ ਪੇਸਟ ਕਰ ਦਿਓ।",
+  "Could not copy. Select the figures above and copy them by hand.": "ਕਾਪੀ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਉੱਪਰ ਦਿੱਤੇ ਅੰਕੜੇ ਚੁਣ ਕੇ ਆਪ ਕਾਪੀ ਕਰ ਲਵੋ।"
 }

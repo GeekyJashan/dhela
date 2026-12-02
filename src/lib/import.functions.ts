@@ -273,6 +273,36 @@ const HEADER_SYNONYMS: Record<string, string[]> = {
   credit_limit: ["creditlimit", "crlimit", "climit", "creditlimitamount"],
 };
 
+/**
+ * A party balance as the accounting packages actually write it.
+ *
+ * Tally and Busy export a closing balance as "12,500.00 Cr" or "3,200 Dr", and
+ * parseAmount rejects anything with letters in it. So every such row came in as
+ * "is not a number, left blank" and the supplier arrived with an opening
+ * balance of zero, which is the single most visible way an import can look
+ * wrong: the names are right, the money is gone. Reported by a customer who
+ * imported suppliers from CSV.
+ *
+ * The suffix also carries the direction, and the direction flips by party.
+ * Dhela stores "what is owed to them" for a supplier and "what they owe you"
+ * for a retailer, both positive. In the books a creditor sits in credit and a
+ * debtor in debit, so Cr is the positive direction for a supplier and Dr is
+ * the positive direction for a retailer. The other way round is an advance,
+ * and it is kept as a negative rather than thrown away.
+ */
+export function parseBalance(raw: string, kind: ImportKind): { value: number | null; dr: boolean; cr: boolean } {
+  // No word boundary: Tally writes "12,500.00 Cr" and also "12500.00Cr",
+  // and a figure that genuinely ends in "dr" or "cr" is not a figure.
+  const m = raw.match(/^\s*(dr|cr)\.?\s*|\s*(dr|cr)\.?\s*$/i);
+  const tag = (m?.[1] ?? m?.[2] ?? "").toLowerCase();
+  const n = parseAmount(m ? raw.replace(m[0], " ") : raw);
+  if (n === null) return { value: null, dr: false, cr: false };
+  if (!tag) return { value: n, dr: false, cr: false };
+  const credit = tag === "cr";
+  const positive = kind === "suppliers" ? credit : !credit;
+  return { value: positive ? Math.abs(n) : -Math.abs(n), dr: !credit, cr: credit };
+}
+
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** Best-effort mapping from column headings alone. Never guesses twice. */
@@ -588,7 +618,21 @@ export const commitImport = createServerFn({ method: "POST" })
           extras[col] = raw;
           continue;
         }
-        if (numeric.has(field)) {
+        if (field === "opening_balance") {
+          const b = parseBalance(raw, kind);
+          if (b.value === null) {
+            problems.push(`Row ${i + 2}: "${raw}" in ${col} is not a number, left blank`);
+            continue;
+          }
+          // An advance is unusual enough that it should be seen in the dry run
+          // rather than discovered as a negative balance weeks later.
+          if (b.value < 0) {
+            problems.push(
+              `Row ${i + 2}: "${raw}" read as an advance of ${Math.abs(b.value)}, not a due`,
+            );
+          }
+          values[field] = b.value;
+        } else if (numeric.has(field)) {
           const n = parseAmount(raw);
           if (n === null) {
             problems.push(`Row ${i + 2}: "${raw}" in ${col} is not a number, left blank`);

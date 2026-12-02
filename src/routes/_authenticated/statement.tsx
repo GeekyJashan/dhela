@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Printer, MessageCircle } from "lucide-react";
+import { Printer, MessageCircle, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import { normalisePhone } from "@/lib/support";
 
 export const Route = createFileRoute("/_authenticated/statement")({
   head: () => ({ meta: [{ title: "Account statement — Dhela" }] }),
@@ -96,18 +98,36 @@ function StatementPage() {
     return party === "retailer" ? t("Payment received ({{n}})", { n: r.ref }) : t("Payment made ({{n}})", { n: r.ref });
   };
 
-  const waText = encodeURIComponent(
-    `${t("Account statement")} — ${partyInfo?.name ?? ""}\n` +
+  const summary =
+    `${t("Account statement")}: ${partyInfo?.name ?? ""}\n` +
     `${t("Period")}: ${from} ${t("to")} ${to}\n` +
     `${t("Opening balance")}: ₹${inr(openingForRange)}\n` +
     `${party === "retailer" ? t("Total billed") : t("Total purchased")}: ₹${inr(totalDebit)}\n` +
     `${party === "retailer" ? t("Total paid") : t("Total settled")}: ₹${inr(totalCredit)}\n` +
-    `${t("Closing balance")}: ₹${inr(closing)} ${owesLabel}`,
-  );
-  const waPhone = (partyInfo?.phone ?? "").replace(/\D/g, "");
-  const waHref = waPhone
-    ? `https://wa.me/${waPhone.length === 10 ? "91" + waPhone : waPhone}?text=${waText}`
-    : `https://wa.me/?text=${waText}`;
+    `${t("Closing balance")}: ₹${inr(closing)} ${owesLabel}`;
+
+  /*
+   * A WhatsApp link needs a recipient.
+   *
+   * "https://wa.me/?text=..." with no number is the share-with-anyone form,
+   * and on macOS it hands WhatsApp Desktop a contact picker that a customer
+   * reported hanging the app outright. Every party with no phone number on
+   * file hit that path, which for a supplier list brought in from a CSV is all
+   * of them. The number is also normalised properly now: the old code stripped
+   * non-digits and prefixed 91 only to a bare ten, so "0181-2234567" went to
+   * WhatsApp as an eleven-digit number that is not a phone number anywhere.
+   */
+  const waPhone = normalisePhone(partyInfo?.phone);
+  const waHref = waPhone ? `https://wa.me/${waPhone}?text=${encodeURIComponent(summary)}` : null;
+
+  const copySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(summary);
+      toast.success(t("Statement summary copied. Paste it into WhatsApp."));
+    } catch {
+      toast.error(t("Could not copy. Select the figures above and copy them by hand."));
+    }
+  };
 
   if (!id) {
     return <div className="p-4 sm:p-8 text-muted-foreground">{t("No party selected. Open a statement from the Retailers, Suppliers, or Payments page.")}</div>;
@@ -124,9 +144,15 @@ function StatementPage() {
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />{t("Print / PDF")}</Button>
-          <a href={waHref} target="_blank" rel="noreferrer">
-            <Button><MessageCircle className="h-4 w-4 mr-2" />{t("Share on WhatsApp")}</Button>
-          </a>
+          {waHref ? (
+            <a href={waHref} target="_blank" rel="noreferrer">
+              <Button><MessageCircle className="h-4 w-4 mr-2" />{t("Share on WhatsApp")}</Button>
+            </a>
+          ) : (
+            <Button onClick={copySummary} title={t("No phone number on file for this party")}>
+              <Copy className="h-4 w-4 mr-2" />{t("Copy summary")}
+            </Button>
+          )}
         </div>
       </div>
 

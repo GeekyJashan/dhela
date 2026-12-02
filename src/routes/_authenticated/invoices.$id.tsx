@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { approveInvoice, extractInvoice, setLineProduct, createProductFromLine, createProductsForUnmatchedLines, updatePurchaseInvoice, deletePurchaseInvoice, updateInvoiceLine } from "@/lib/invoices.functions";
+import { linkPurchaseSupplier } from "@/lib/suppliers.functions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,8 @@ function InvoiceReview() {
   const createAllProducts = useServerFn(createProductsForUnmatchedLines);
   const [bulkBusy, setBulkBusy] = useState(false);
   const updateHeader = useServerFn(updatePurchaseInvoice);
+  const linkSupplier = useServerFn(linkPurchaseSupplier);
+  const [linkBusy, setLinkBusy] = useState(false);
   const removeInvoice = useServerFn(deletePurchaseInvoice);
   /**
    * Every photo the bill was read from, not just the first.
@@ -56,7 +59,8 @@ function InvoiceReview() {
   const { data: inv } = useQuery({
     queryKey: ["invoice", id],
     queryFn: async () => {
-      const { data, error } = await supabase.from("invoices").select("*").eq("id", id).single();
+      const { data, error } = await supabase.from("invoices")
+        .select("*, supplier:suppliers(id, name)").eq("id", id).single();
       if (error) throw error;
       return data;
     },
@@ -271,6 +275,28 @@ function InvoiceReview() {
       toast.success(t("Bill details saved"));
       qc.invalidateQueries({ queryKey: ["invoice", id] });
     } catch (e) { toast.error(describeError(e)); }
+  };
+
+  /**
+   * Put this bill's supplier on the supplier list, or find the one it is
+   * already on.
+   *
+   * The header is saved first on purpose: the match runs off the stored name
+   * and GSTIN, so correcting a misread name in the box and pressing this
+   * would otherwise match on the old text and quietly link the wrong party.
+   */
+  const doLinkSupplier = async () => {
+    if (linkBusy) return;
+    setLinkBusy(true);
+    try {
+      await saveHeader();
+      const r = await linkSupplier({ data: { invoiceId: id, create: true } });
+      toast.success(r.created ? t("Supplier added from this bill") : t("Linked to a supplier you already had"));
+      qc.invalidateQueries({ queryKey: ["invoice", id] });
+      qc.invalidateQueries({ queryKey: ["suppliers"] });
+      qc.invalidateQueries({ queryKey: ["party_balances"] });
+    } catch (e) { toast.error(describeError(e)); }
+    finally { setLinkBusy(false); }
   };
 
   const doDelete = async () => {
@@ -580,6 +606,31 @@ function InvoiceReview() {
                 <p className="text-xs text-muted-foreground"><ExtractionAccuracyLabel /></p>
                 <div className="mt-1.5"><ExtractionAccuracy value={inv.confidence} /></div>
               </div>
+            </CardContent>
+            {/* A bill that is not attached to a supplier posts stock perfectly
+                well and then goes missing from that supplier's statement and
+                from what the Payable column says is owed, with nothing on
+                screen to say why. So the link is shown here either way. */}
+            <CardContent className="pt-0">
+              {inv.supplier_id ? (
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                  {t("On your supplier list as {{name}}", { name: inv.supplier?.name ?? t("a supplier") })}
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-400/60 bg-warning/10 p-3 text-xs">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+                  <p className="flex-1 min-w-55">
+                    {t("Not on your supplier list. Until it is, this bill stays off their account statement and out of what you owe them.")}
+                  </p>
+                  <Button size="sm" variant="outline" loading={linkBusy}
+                    disabled={linkBusy || !hdr?.supplier_name?.trim()}
+                    title={!hdr?.supplier_name?.trim() ? t("Fill in the supplier name first") : undefined}
+                    onClick={doLinkSupplier}>
+                    <Link2 className="h-3.5 w-3.5 mr-1.5" /> {t("Add to suppliers")}
+                  </Button>
+                </div>
+              )}
             </CardContent>
             {unusable && inv.status !== "approved" && (
               <CardContent className="pt-0">
