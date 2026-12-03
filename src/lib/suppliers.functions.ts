@@ -112,6 +112,54 @@ export const deleteSupplier = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
+/**
+ * Remove several suppliers at once, keeping the ones that are carrying history.
+ *
+ * A bad import does not leave one wrong row, it leaves eighteen, and clearing
+ * those one confirm at a time is the kind of chore that gets abandoned
+ * half-way. Refusing the whole batch because one of them has a bill against it
+ * would be worse, so this deletes what it can and says what it kept and why.
+ */
+export const deleteSuppliers = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((d: unknown) =>
+    z.object({ ids: z.array(z.string().uuid()).min(1).max(500) }).parse(d))
+  .handler(async ({ data, context }) => {
+    const { supabase } = context;
+    const ids = [...new Set(data.ids)];
+
+    // Two queries rather than two per supplier: on a list of several hundred
+    // that is the difference between a click and a visible wait.
+    const [{ data: billed }, { data: paid }, { data: named }] = await Promise.all([
+      supabase.from("invoices").select("supplier_id").in("supplier_id", ids),
+      supabase.from("payments").select("supplier_id").in("supplier_id", ids),
+      supabase.from("suppliers").select("id, name").in("id", ids),
+    ]);
+
+    const counts = new Map<string, { purchases: number; payments: number }>();
+    const bump = (id: string | null, key: "purchases" | "payments") => {
+      if (!id) return;
+      const c = counts.get(id) ?? { purchases: 0, payments: 0 };
+      c[key] += 1;
+      counts.set(id, c);
+    };
+    for (const r of billed ?? []) bump(r.supplier_id, "purchases");
+    for (const r of paid ?? []) bump(r.supplier_id, "payments");
+
+    const nameOf = new Map((named ?? []).map((r: { id: string; name: string }) => [r.id, r.name]));
+    const removable = ids.filter(id => !counts.has(id));
+    const kept = ids
+      .filter(id => counts.has(id))
+      .map(id => ({ name: nameOf.get(id) ?? "", ...counts.get(id)! }));
+
+    if (removable.length) {
+      const { error } = await supabase.from("suppliers").delete().in("id", removable);
+      if (error) throw new Error(error.message);
+    }
+    log.info("deleteMany:done", { asked: ids.length, deleted: removable.length, kept: kept.length });
+    return { deleted: removable.length, kept };
+  });
+
 /** Case and space insensitive, so "Anand  Enterprises " is one supplier. */
 const nameKey = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 

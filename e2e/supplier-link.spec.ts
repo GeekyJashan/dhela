@@ -355,3 +355,81 @@ test("a supplier with bills against it is not deleted, and is told why", async (
     await sb.from("suppliers").delete().eq("id", supplierId);
   }
 });
+
+test("a batch of junk suppliers goes in one go, and the ones with history stay", async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  const sb = db();
+  const org = await e2eOrg(sb);
+  const s = stamp();
+  page.on("dialog", (d) => d.accept());
+
+  const { data: users } = await sb.auth.admin.listUsers({ perPage: 200 });
+  const uid = users.users.find((x) => x.email === process.env.E2E_EMAIL)!.id;
+
+  // What a bad import leaves: a pile of rows, one of which has since been
+  // billed against and must survive.
+  const junk = ["Calcutta", "Dominic", "Eshwari", "Madhu"].map((n) => ({
+    org_id: org,
+    name: `BULK ${n} ${s}`,
+    gstin: null,
+    state_code: "03",
+  }));
+  const { data: made } = await sb.from("suppliers").insert(junk).select("id, name");
+  const keepId = made!.find((r: { name: string }) => r.name.includes("Madhu"))!.id;
+  const { data: inv } = await sb
+    .from("invoices")
+    .insert({
+      org_id: org,
+      uploaded_by: uid,
+      storage_path: `${org}/bulk.jpg`,
+      mime_type: "image/jpeg",
+      status: "approved",
+      extraction_engine: "ai",
+      supplier_id: keepId,
+      supplier_name: `BULK Madhu ${s}`,
+      invoice_number: `BK-${s}`,
+      invoice_date: new Date().toISOString().slice(0, 10),
+      grand_total: 1500,
+    })
+    .select("id")
+    .single();
+
+  try {
+    await page.goto("/suppliers");
+    for (const n of ["Calcutta", "Dominic", "Eshwari", "Madhu"]) {
+      const row = page.getByRole("row", { name: new RegExp(`BULK ${n} ${s}`) });
+      await expect(row).toBeVisible({ timeout: 30_000 });
+      await row.getByRole("checkbox").check();
+    }
+    await expect(page.getByText("4 selected")).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Delete selected" }).click();
+
+    // Three go. The one carrying a bill is kept and said so, rather than the
+    // whole batch failing for its sake.
+    await expect(page.getByText(/3 deleted\. 1 kept/)).toBeVisible({ timeout: 30_000 });
+    await expect
+      .poll(
+        async () => {
+          const { count } = await sb
+            .from("suppliers")
+            .select("id", { count: "exact", head: true })
+            .eq("org_id", org)
+            .like("name", `BULK %${s}`);
+          return count;
+        },
+        { timeout: 30_000 },
+      )
+      .toBe(1);
+    const { data: left } = await sb
+      .from("suppliers")
+      .select("name")
+      .eq("org_id", org)
+      .like("name", `BULK %${s}`);
+    expect(left![0].name, "the one that was billed against").toContain("Madhu");
+  } finally {
+    await sb.from("invoices").delete().eq("id", inv!.id);
+    await sb.from("suppliers").delete().eq("org_id", org).like("name", `BULK %${s}`);
+  }
+});

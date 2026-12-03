@@ -47,6 +47,7 @@ type Preview = {
   willUpdate: number;
   problems: string[];
   problemCount: number;
+  misread: string[];
   sample: Record<string, string | number | Record<string, string>>[];
   extraFields: number;
 };
@@ -449,6 +450,28 @@ function ImportPage() {
                 )}
               </div>
             </div>
+
+            {/* Loudest thing on the panel, and above the row problems on
+                purpose. A column mapped to the wrong field is wrong on every
+                row, and it is the failure that survives the dry run: the
+                sample below shows five rows and a column can be wrong all the
+                way down without one of them looking odd. */}
+            {preview.misread.length > 0 && (
+              <div className="rounded-lg border border-destructive/50 bg-destructive/10 p-3">
+                <p className="flex items-center gap-1.5 text-sm font-medium text-destructive">
+                  <AlertTriangle className="h-4 w-4" />
+                  {t("Check these columns before importing")}
+                </p>
+                <ul className="mt-1.5 space-y-1 text-xs">
+                  {preview.misread.map((m, i) => (
+                    <li key={i}>· {m}</li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {t("Go back up and set the column to the right field, or to \u201cDo not import\u201d.")}
+                </p>
+              </div>
+            )}
 
             {preview.problemCount > 0 && (
               <div className="rounded-lg border border-amber-400/50 bg-warning/10 p-3">

@@ -949,5 +949,15 @@
   "Could not copy. Select the figures above and copy them by hand.": "कॉपी नहीं हो सका। ऊपर दिए आंकड़े चुनकर खुद कॉपी कर लें।",
   "More": "और",
   "More actions": "और विकल्प",
-  "Printed on every bill": "हर बिल पर छपता है"
+  "Printed on every bill": "हर बिल पर छपता है",
+  "{{n}} selected": "{{n}} चुने गए",
+  "Clear": "हटाएं चयन",
+  "Delete selected": "चुने हुए हटाएं",
+  "Select all suppliers": "सभी सप्लायर चुनें",
+  "Select {{name}}": "{{name}} चुनें",
+  "Delete {{n}} supplier(s)? Any that have a purchase bill or payment against them are kept.": "{{n}} सप्लायर हटाएं? जिनके नाम कोई खरीद बिल या भुगतान है, वे बने रहेंगे।",
+  "{{n}} deleted. {{k}} kept, they have bills or payments against them.": "{{n}} हटाए गए। {{k}} बने रहे, उनके नाम बिल या भुगतान दर्ज हैं।",
+  "{{n}} supplier(s) deleted": "{{n}} सप्लायर हटा दिए",
+  "Check these columns before importing": "इंपोर्ट से पहले ये कॉलम जांच लें",
+  "Go back up and set the column to the right field, or to “Do not import”.": "ऊपर जाकर कॉलम को सही फ़ील्ड पर सेट करें, या “इंपोर्ट न करें” चुनें।"
 }

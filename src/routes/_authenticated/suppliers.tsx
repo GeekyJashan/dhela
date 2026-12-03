@@ -4,13 +4,14 @@ import { useState, useEffect, useRef } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useServerFn } from "@tanstack/react-start";
 import { verifyGstin } from "@/lib/gstin.functions";
-import { upsertSupplier, deleteSupplier } from "@/lib/suppliers.functions";
+import { upsertSupplier, deleteSupplier, deleteSuppliers } from "@/lib/suppliers.functions";
 import { GstHint, GstFilerField, useFlash } from "@/components/gst-fields";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { ExtraInfo } from "@/components/extra-info";
@@ -39,6 +40,10 @@ function Suppliers() {
   const checkGstin = useServerFn(verifyGstin);
   const save = useServerFn(upsertSupplier);
   const remove = useServerFn(deleteSupplier);
+  const removeMany = useServerFn(deleteSuppliers);
+  /** Rows ticked for removal. Cleared whenever the list is refetched. */
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
   const [open, setOpen] = useState(false);
   /** Set while the dialog is correcting an existing supplier rather than adding one. */
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -136,6 +141,36 @@ function Suppliers() {
       gst_taxpayer_type: row.gst_taxpayer_type ?? "", gst_registration_date: row.gst_registration_date ?? "",
     });
     setOpen(true);
+  };
+
+  const toggle = (id: string) =>
+    setPicked(p => {
+      const next = new Set(p);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+
+  /**
+   * Clear out a batch, usually the wreckage of an import that mapped the
+   * wrong columns. What has bills or payments behind it is kept and named,
+   * rather than failing the whole batch for the sake of one row.
+   */
+  const delPicked = async () => {
+    if (bulkBusy || !picked.size) return;
+    if (!confirm(t("Delete {{n}} supplier(s)? Any that have a purchase bill or payment against them are kept.", { n: picked.size }))) return;
+    setBulkBusy(true);
+    try {
+      const r = await removeMany({ data: { ids: [...picked] } });
+      if (r.kept.length) {
+        toast.success(t("{{n}} deleted. {{k}} kept, they have bills or payments against them.", { n: r.deleted, k: r.kept.length }));
+      } else {
+        toast.success(t("{{n}} supplier(s) deleted", { n: r.deleted }));
+      }
+      setPicked(new Set());
+      qc.invalidateQueries({ queryKey: ["suppliers"] });
+      qc.invalidateQueries({ queryKey: ["party_balances"] });
+    } catch (e) { toast.error(describeError(e)); }
+    finally { setBulkBusy(false); }
   };
 
   const del = async (s: { id: string; name: string }) => {
@@ -252,10 +287,27 @@ function Suppliers() {
         </Dialog>
       </div>
       <Card>
-        <CardHeader><CardTitle>{t("Suppliers ({{n}})", { n: data?.length ?? 0 })}</CardTitle></CardHeader>
+        <CardHeader className="flex-row items-center justify-between gap-3 space-y-0">
+          <CardTitle>{t("Suppliers ({{n}})", { n: data?.length ?? 0 })}</CardTitle>
+          {picked.size > 0 && (
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-muted-foreground">{t("{{n}} selected", { n: picked.size })}</span>
+              <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>{t("Clear")}</Button>
+              <Button size="sm" variant="outline" loading={bulkBusy} onClick={delPicked}
+                className="text-destructive hover:text-destructive">
+                <Trash2 className="h-3.5 w-3.5 mr-1.5" /> {t("Delete selected")}
+              </Button>
+            </div>
+          )}
+        </CardHeader>
         <CardContent>
           <Table>
             <TableHeader><TableRow>
+              <TableHead className="w-8">
+                <Checkbox aria-label={t("Select all suppliers")}
+                  checked={!!data?.length && picked.size === data.length}
+                  onCheckedChange={v => setPicked(v && data ? new Set(data.map(s => s.id)) : new Set())} />
+              </TableHead>
               <TableHead>{t("Name")}</TableHead><TableHead>{t("GSTIN")}</TableHead>
               <TableHead>{t("GST filer")}</TableHead>
               <TableHead>{t("Contact")}</TableHead><TableHead>{t("Address")}</TableHead>
@@ -263,7 +315,11 @@ function Suppliers() {
             </TableRow></TableHeader>
             <TableBody>
               {data?.map(s => (
-                <TableRow key={s.id}>
+                <TableRow key={s.id} data-state={picked.has(s.id) ? "selected" : undefined}>
+                  <TableCell>
+                    <Checkbox aria-label={t("Select {{name}}", { name: s.name })}
+                      checked={picked.has(s.id)} onCheckedChange={() => toggle(s.id)} />
+                  </TableCell>
                   <TableCell className="font-medium">{s.name}</TableCell>
                   <TableCell className="font-mono text-xs">{s.gstin ?? "—"}</TableCell>
                   <TableCell><FilerBadge rating={s.gst_filer_rating} /></TableCell>
@@ -272,7 +328,11 @@ function Suppliers() {
                     {[s.address, [s.city, s.state_code].filter(Boolean).join(" / ")].filter(Boolean).join(" · ") || "—"}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">₹ {(balances.get(s.id) ?? 0).toLocaleString("en-IN")}</TableCell>
-                  <TableCell className="text-right">
+                  {/* One line, whatever the window width. Four ghost buttons in
+                      a cell that was allowed to wrap put the bin on a second
+                      row of its own and made every row taller than it needed
+                      to be. */}
+                  <TableCell className="text-right whitespace-nowrap">
                     {/* Only on the rows that actually carry something. The flag
                         is a generated boolean, so knowing this costs a byte
                         rather than fetching every supplier's blob. */}
@@ -294,7 +354,7 @@ function Suppliers() {
                   </TableCell>
                 </TableRow>
               ))}
-              {!data?.length && <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">{t("No suppliers yet.")}</TableCell></TableRow>}
+              {!data?.length && <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">{t("No suppliers yet.")}</TableCell></TableRow>}
             </TableBody>
           </Table>
         </CardContent>

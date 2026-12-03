@@ -303,6 +303,71 @@ export function parseBalance(raw: string, kind: ImportKind): { value: number | n
   return { value: positive ? Math.abs(n) : -Math.abs(n), dr: !credit, cr: credit };
 }
 
+/**
+ * Does this value look like the field it has been mapped to?
+ *
+ * A mapping can be confidently wrong. A customer's supplier list came in with
+ * names that were single first names and an address column holding
+ * "878883000000018558" on sixteen rows out of eighteen, and nothing between
+ * reading the file and writing it said a word about that. The dry run showed
+ * the first five rows as they would be saved, which is the right idea and far
+ * too small a window to catch a column that is wrong all the way down.
+ *
+ * These are deliberately shallow. The question is not "is this address real",
+ * which is unanswerable, but "could this possibly be an address", which a
+ * string of eighteen digits cannot. Anything subtler would start rejecting the
+ * genuine oddities Indian party masters are full of.
+ *
+ * Returns null when there is nothing worth checking for that field.
+ */
+export function fieldLooksWrong(field: string, raw: string): boolean | null {
+  const v = raw.trim();
+  if (!v) return null;
+  // Any script's letters, not a hand-written range of them: a party name is
+  // often in whatever the distributor reads, and Tamil or Gujarati has as much
+  // right to count as Devanagari. \p{L} is letters only, so a string of bare
+  // combining marks does not pass for a word.
+  const hasLetter = /\p{L}/u.test(v);
+  switch (field) {
+    case "name":
+    case "address":
+    case "city":
+    case "brand":
+    case "category":
+      return !hasLetter;
+    case "gstin":
+      return !/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(v.toUpperCase());
+    case "pincode":
+      return !/^[1-9][0-9]{5}$/.test(v);
+    case "email":
+      return !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+    case "contact":
+    case "phone": {
+      const d = v.replace(/\D/g, "").replace(/^0+/, "");
+      return d.length < 10 || d.length > 15;
+    }
+    case "hsn":
+      return !/^[0-9]{4,8}$/.test(v.replace(/\s/g, ""));
+    default:
+      return null;
+  }
+}
+
+/** Plain words for what a field's values are supposed to look like. */
+const FIELD_SHAPE: Record<string, string> = {
+  name: "have no letters in them",
+  address: "have no letters in them",
+  city: "have no letters in them",
+  brand: "have no letters in them",
+  category: "have no letters in them",
+  gstin: "are not 15-character GSTINs",
+  pincode: "are not 6-digit PINs",
+  email: "are not email addresses",
+  contact: "are not phone numbers",
+  phone: "are not phone numbers",
+  hsn: "are not HSN codes",
+};
+
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /** Best-effort mapping from column headings alone. Never guesses twice. */
@@ -603,6 +668,8 @@ export const commitImport = createServerFn({ method: "POST" })
     }[] = [];
     const problems: string[] = [];
     const seen = new Set<string>();
+    /** Per mapped column: how many values do not look like the field chosen. */
+    const shape = new Map<string, { field: string; bad: number; total: number }>();
 
     data.rows.forEach((row, i) => {
       const values: Record<string, Cell> = {};
@@ -618,6 +685,14 @@ export const commitImport = createServerFn({ method: "POST" })
           extras[col] = raw;
           continue;
         }
+        const wrong = fieldLooksWrong(field, raw);
+        if (wrong !== null) {
+          const tally = shape.get(col) ?? { field, bad: 0, total: 0 };
+          tally.total += 1;
+          if (wrong) tally.bad += 1;
+          shape.set(col, tally);
+        }
+
         if (field === "opening_balance") {
           const b = parseBalance(raw, kind);
           if (b.value === null) {
@@ -699,11 +774,24 @@ export const commitImport = createServerFn({ method: "POST" })
       }
     });
 
+    /*
+     * A column that is wrong is wrong on most of its rows, so the test is a
+     * proportion rather than a single odd value. Half, over at least four
+     * rows: below that a party master with two missing PINs would be accused
+     * of being the wrong column, which teaches people to ignore the warning.
+     */
+    const misread = [...shape.entries()]
+      .filter(([, t]) => t.total >= 4 && t.bad / t.total >= 0.5)
+      .sort((a, b) => b[1].bad / b[1].total - a[1].bad / a[1].total)
+      .map(([col, t]) =>
+        `"${col}" is set to ${t.field}, but ${t.bad} of ${t.total} values ${FIELD_SHAPE[t.field] ?? "do not look right"}.`);
+
     const summary = {
       willCreate: toInsert.length,
       willUpdate: toUpdate.length,
       problems: problems.slice(0, 50),
       problemCount: problems.length,
+      misread,
       sample: toInsert.slice(0, 5),
       extraFields: Object.values(mapping).filter((f) => f === KEEP_AS_EXTRA).length,
     };
