@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { db, e2eOrg, openSeededBill } from "./helpers";
+import { db, e2eOrg, openSeededBill, openBillColumns } from "./helpers";
 
 /**
  * What a printed bill must not contain.
@@ -17,7 +17,7 @@ test("a toast never prints on the bill", async ({ page }) => {
   await openSeededBill(page);
 
   // A real toast, raised the way the app raises one.
-  await page.getByRole("button", { name: "Columns", exact: true }).click();
+  await openBillColumns(page);
   await page.getByRole("checkbox", { name: "Batch", exact: true }).click();
   await page.getByRole("button", { name: /Use on this bill/ }).click();
 

@@ -946,5 +946,8 @@
   "Copy summary": "सारांश कॉपी करें",
   "No phone number on file for this party": "इस पार्टी का कोई फोन नंबर दर्ज नहीं है",
   "Statement summary copied. Paste it into WhatsApp.": "खाता सारांश कॉपी हो गया। इसे WhatsApp में पेस्ट कर दें।",
-  "Could not copy. Select the figures above and copy them by hand.": "कॉपी नहीं हो सका। ऊपर दिए आंकड़े चुनकर खुद कॉपी कर लें।"
+  "Could not copy. Select the figures above and copy them by hand.": "कॉपी नहीं हो सका। ऊपर दिए आंकड़े चुनकर खुद कॉपी कर लें।",
+  "More": "और",
+  "More actions": "और विकल्प",
+  "Printed on every bill": "हर बिल पर छपता है"
 }

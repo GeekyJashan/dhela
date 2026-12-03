@@ -54,3 +54,16 @@ export async function openSeededBill(page: Page, number = "S-9") {
   await page.waitForURL(/\/sales\/[0-9a-f-]{36}/);
   await expect(page.getByText("Tax Invoice")).toBeVisible({ timeout: 30_000 });
 }
+
+/**
+ * Open the "Bill columns" dialog from a bill.
+ *
+ * Columns moved into the bill screen's "More" menu when seven buttons in one
+ * unwrapping row pushed "Print / Save PDF" off the side of the screen. That is
+ * where a person finds it now, so this is the route the tests take too.
+ */
+export async function openBillColumns(page: Page) {
+  await page.getByRole("button", { name: /More/ }).click();
+  await page.getByRole("menuitem", { name: "Columns", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Bill columns" })).toBeVisible({ timeout: 30_000 });
+}

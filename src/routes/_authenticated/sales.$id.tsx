@@ -14,9 +14,13 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Printer, ArrowLeft, Undo2, Pencil, Landmark, PenLine, Columns3, ScanLine } from "lucide-react";
+import { Printer, ArrowLeft, Undo2, Pencil, Landmark, PenLine, Columns3, ScanLine, MoreHorizontal } from "lucide-react";
 import { DhelaCoin } from "@/components/logo";
 import { toast } from "sonner";
+import {
+  DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
+  DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { useTranslation } from "react-i18next";
 import { describeError } from "@/lib/offline";
 import {
@@ -84,6 +88,8 @@ function SalesInvoiceView() {
 
   const hasBank = !!(org.bank_name || org.bank_account_no || org.upi_id);
   const hasSign = !!(org.signature_image || org.signatory_name);
+  /** A bill printed without these is not a proper invoice, so the menu says so. */
+  const setupMissing = !hasBank || !hasSign;
 
   const openBank = () => {
     setBank({
@@ -119,27 +125,72 @@ function SalesInvoiceView() {
 
   return (
     <div className="p-4 sm:p-8 max-w-5xl mx-auto space-y-6">
-      <div className="flex items-center justify-between print:hidden">
-        <Link to="/sales" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
+      {/*
+        * Seven buttons in one unwrapping row pushed "Print / Save PDF" off the
+        * side of the screen, which is the one thing nobody opens this page
+        * without doing. So the row wraps, and the three that are not per-bill
+        * work have moved into a menu: what the bill prints, and the bank and
+        * signature, which are workspace settings edited from here only because
+        * this is where you notice they are missing. A dot on the menu keeps
+        * that noticing, since a bill printed without them is not a proper one.
+        */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 print:hidden">
+        <Link to="/sales"
+          className="mr-auto inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> {t("Back to sales")}
         </Link>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={openBank}><Landmark className="h-4 w-4 mr-2" /> {hasBank ? t("Edit bank details") : t("Add bank details")}</Button>
-          <Button variant="outline" onClick={openSign}><PenLine className="h-4 w-4 mr-2" /> {hasSign ? t("Edit signature") : t("Add signature")}</Button>
-          <Button variant="outline" onClick={() => setColumnsOpen(true)}>
-            <Columns3 className="h-4 w-4 mr-2" /> {t("Columns")}
-          </Button>
+
+        {/* The actions wrap as one group, so a line that does not fit breaks
+            inside the group and stays on the right rather than dropping the
+            primary action to the far left of its own row. */}
+        <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-1">
+          <EwayBillButton invoice={inv as unknown as EwayInvoice}
+            onSaved={() => qc.invalidateQueries({ queryKey: ["sales_invoice", id] })} />
+
           <Button variant="outline" onClick={() => navigate({ to: "/sales/new", search: { edit: id } })}>
             <Pencil className="h-4 w-4 mr-2" /> {t("Edit")}
           </Button>
-          <EwayBillButton invoice={inv as unknown as EwayInvoice}
-            onSaved={() => qc.invalidateQueries({ queryKey: ["sales_invoice", id] })} />
+
           {(inv.status === "issued" || inv.status === "paid") && (
             <Link to="/returns" search={{ invoiceId: id }}>
               <Button variant="outline"><Undo2 className="h-4 w-4 mr-2" /> {t("Return items")}</Button>
             </Link>
           )}
-          <Button onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" /> {t("Print / Save PDF")}</Button>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" aria-label={t("More actions")}>
+                <MoreHorizontal className="h-4 w-4" />
+                <span className="ml-2 hidden sm:inline">{t("More")}</span>
+                {setupMissing && <span className="ml-2 h-2 w-2 shrink-0 rounded-full bg-warning inline-block" />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuItem onSelect={() => setColumnsOpen(true)}>
+                <Columns3 className="h-4 w-4 mr-2" /> {t("Columns")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                {t("Printed on every bill")}
+              </DropdownMenuLabel>
+              <DropdownMenuItem onSelect={openBank}>
+                <Landmark className="h-4 w-4 mr-2" />
+                {hasBank ? t("Edit bank details") : t("Add bank details")}
+                {!hasBank && <span className="ml-auto h-2 w-2 rounded-full bg-warning" />}
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={openSign}>
+                <PenLine className="h-4 w-4 mr-2" />
+                {hasSign ? t("Edit signature") : t("Add signature")}
+                {!hasSign && <span className="ml-auto h-2 w-2 rounded-full bg-warning" />}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+
+          {/* Full width on a phone so the main action gets a row of its own
+              rather than a stray stair-step at the end of a wrapped line. */}
+          <Button className="w-full sm:w-auto" onClick={() => window.print()}>
+            <Printer className="h-4 w-4 mr-2" /> {t("Print / Save PDF")}
+          </Button>
         </div>
       </div>
 

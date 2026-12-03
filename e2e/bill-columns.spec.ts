@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { db, e2eOrg, openSeededBill } from "./helpers";
+import { db, e2eOrg, openSeededBill, openBillColumns } from "./helpers";
 
 /**
  * What a sales bill prints is the distributor's choice, with two things held
@@ -44,7 +44,7 @@ test("a bill issued before columns were customisable still prints its original l
 test("the columns a tax invoice must carry cannot be switched off", async ({ page }) => {
   test.setTimeout(120_000);
   await openSeededBill(page);
-  await page.getByRole("button", { name: "Columns", exact: true }).click();
+  await openBillColumns(page);
   await expect(page.getByRole("heading", { name: "Bill columns" })).toBeVisible();
 
   for (const locked of ["Description", "HSN", "Qty", "Taxable", "GST%", "Tax", "Total"]) {
@@ -64,7 +64,7 @@ test("switching Expiry on, and adding a column of your own, changes only that bi
   const url = page.url();
   const billId = url.split("/sales/")[1];
 
-  await page.getByRole("button", { name: "Columns", exact: true }).click();
+  await openBillColumns(page);
   await page.getByRole("checkbox", { name: "Expiry", exact: true }).click();
   await page.getByRole("button", { name: /Add your own column/ }).click();
   await page.getByPlaceholder(/Column heading/).fill("Warranty");
